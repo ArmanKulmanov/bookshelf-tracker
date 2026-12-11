@@ -1,19 +1,30 @@
-﻿from fastapi import Depends, FastAPI, HTTPException, status
+from pathlib import Path
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-
 from app.database import get_db
 from app.models import Book
+from app.database import Base, engine
+Base.metadata.create_all(bind=engine)
 from app.schemas import BookCreate, BookOut, BookUpdate
 
-app = FastAPI(title="BookShelf Tracker", version="0.1.0")
+app = FastAPI(
+    title="BookShelf Tracker",
+    version="0.1.0",
+    description="\u0412\u0435\u0431-\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0438 REST API \u043d\u0430 FastAPI \u0434\u043b\u044f \u0443\u0447\u0451\u0442\u0430 \u043a\u043d\u0438\u0433, \u0441\u0442\u0430\u0442\u0443\u0441\u043e\u0432 \u0447\u0442\u0435\u043d\u0438\u044f \u0438 \u0437\u0430\u043c\u0435\u0442\u043e\u043a.",
+)
 
+TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "index.html"
 
-@app.get("/health")
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def index(request: Request):
+    return HTMLResponse(content=TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+@app.get("/health", summary="\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u044f \u0441\u0435\u0440\u0432\u0438\u0441\u0430")
 def healthcheck():
     return {"status": "ok"}
 
-
-@app.post("/books", response_model=BookOut, status_code=status.HTTP_201_CREATED)
+@app.post("/books", response_model=BookOut, status_code=status.HTTP_201_CREATED, summary="\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043a\u043d\u0438\u0433\u0443")
 def create_book(payload: BookCreate, db: Session = Depends(get_db)):
     book = Book(**payload.model_dump())
     db.add(book)
@@ -21,37 +32,33 @@ def create_book(payload: BookCreate, db: Session = Depends(get_db)):
     db.refresh(book)
     return book
 
-
-@app.get("/books", response_model=list[BookOut])
+@app.get("/books", response_model=list[BookOut], summary="\u0421\u043f\u0438\u0441\u043e\u043a \u0432\u0441\u0435\u0445 \u043a\u043d\u0438\u0433")
 def list_books(db: Session = Depends(get_db)):
     return db.query(Book).order_by(Book.id).all()
 
-
-@app.get("/books/{book_id}", response_model=BookOut)
+@app.get("/books/{book_id}", response_model=BookOut, summary="\u041f\u043e\u043b\u0443\u0447\u0438\u0442\u044c \u043a\u043d\u0438\u0433\u0443 \u043f\u043e ID")
 def get_book(book_id: int, db: Session = Depends(get_db)):
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
+        raise HTTPException(status_code=404, detail="\u041a\u043d\u0438\u0433\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430")
     return book
 
-
-@app.put("/books/{book_id}", response_model=BookOut)
+@app.put("/books/{book_id}", response_model=BookOut, summary="\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u043a\u043d\u0438\u0433\u0443")
 def update_book(book_id: int, payload: BookUpdate, db: Session = Depends(get_db)):
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
+        raise HTTPException(status_code=404, detail="\u041a\u043d\u0438\u0433\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430")
     for field, value in payload.model_dump().items():
         setattr(book, field, value)
     db.commit()
     db.refresh(book)
     return book
 
-
-@app.delete("/books/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
+@app.delete("/books/{book_id}", status_code=status.HTTP_204_NO_CONTENT, summary="\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u043a\u043d\u0438\u0433\u0443")
 def delete_book(book_id: int, db: Session = Depends(get_db)):
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
+        raise HTTPException(status_code=404, detail="\u041a\u043d\u0438\u0433\u0430 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430")
     db.delete(book)
     db.commit()
     return None
